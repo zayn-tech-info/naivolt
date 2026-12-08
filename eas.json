@@ -16,14 +16,16 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.naivolt.com"
+        "EXPO_PUBLIC_API_URL": "https://api.naivolt.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "production": {
       "autoIncrement": true,
       "channel": "production",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.naivolt.com"
+        "EXPO_PUBLIC_API_URL": "https://api.naivolt.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     }
   },
