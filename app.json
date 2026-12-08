@@ -21,6 +21,10 @@
         "android.permission.INTERNET",
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.INTERNET",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_EXTERNAL_STORAGE"
       ],
       "predictiveBackGestureEnabled": false,
@@ -63,8 +67,17 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "a75c3cda-e829-42d2-89a5-f971adf7f2ff"
+        "projectId": "cb5a9561-8a0e-45ac-9a6a-69ffa7a18631"
       }
-    }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/cb5a9561-8a0e-45ac-9a6a-69ffa7a18631"
+    },
+    "owner": "deepraise"
   }
 }
