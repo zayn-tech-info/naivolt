@@ -1,7 +1,84 @@
 @import "tailwindcss";
 
+/*
+ * Naivolt admin tokens. They mirror src/constants/colors.ts in the app:
+ * lime marks the one action that matters, status colours carry money states,
+ * and depth comes from the surface ladder rather than from borders.
+ */
+@theme {
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #08090a;
+  --color-surface: #101215;
+  --color-raised: #171a1e;
+  --color-overlay: #1f242a;
+  --color-well: #050607;
+
+  --color-line: #1c2126;
+  --color-line-strong: #2a3037;
+
+  --color-ink: #f2f4f5;
+  --color-ink-2: #8b939c;
+  --color-ink-3: #5b636b;
+  --color-ink-4: #3c4349;
+
+  --color-accent: #aaff00;
+  --color-accent-pressed: #93dd00;
+  --color-on-accent: #0a0f00;
+
+  --color-positive: #3dd68c;
+  --color-warning: #ffb020;
+  --color-negative: #ff5a5a;
+  --color-info: #63a0ff;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgb(170 255 0 / 0.25);
+}
+
+/* Money and counts line up in columns. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Fields show focus through their border instead. */
+input:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

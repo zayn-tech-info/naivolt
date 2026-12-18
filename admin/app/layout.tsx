@@ -1,20 +1,25 @@
-"use client";
+import type { Metadata, Viewport } from "next";
+import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import "./globals.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import Providers from "./providers";
+
+const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+
+export const metadata: Metadata = {
+  title: { default: "Naivolt Admin", template: "%s · Naivolt Admin" },
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#08090a",
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30000 } } })
-  );
   return (
-    <html lang="en">
-      <head>
-        <title>Naivolt Admin</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-      </head>
+    <html lang="en" className={`${instrument.variable} ${geistMono.variable}`}>
       <body>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
