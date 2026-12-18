@@ -19,6 +19,8 @@ mod funding_routes;
 mod giftcard_routes;
 mod google_keys;
 mod kyc_routes;
+mod legacy;
+mod legacy_routes;
 mod middleware;
 mod notify;
 mod operator;
@@ -116,7 +118,13 @@ async fn main() -> Result<()> {
         }
     };
 
+    let legacy = legacy::Legacy::from_env().await.context("legacy migration")?;
+    if let Some(l) = &legacy {
+        tracing::info!(moves_enabled = l.enabled, "legacy Supabase sync configured");
+    }
+
     let state = AppState {
+        legacy: legacy.map(Arc::new),
         db,
         keys: Arc::new(keys),
         notifier: Arc::new(notifier),
@@ -183,6 +191,7 @@ async fn main() -> Result<()> {
     // and a catalogue nobody synced shows every number as out of stock
     // (number_catalog.rs). Both run for the life of the process.
     funding_reconciler::spawn(state.clone());
+    legacy::worker::spawn(state.clone());
     number_catalog::spawn(
         state.clone(),
         number_catalog::Pricing {
@@ -251,6 +260,7 @@ async fn main() -> Result<()> {
                     .merge(number_routes::routes())
                     .merge(funding_routes::routes())
                     .merge(kyc_routes::routes())
+                    .merge(legacy_routes::routes())
                     .merge(admin_routes::routes()),
             )
             .layer(TraceLayer::new_for_http())

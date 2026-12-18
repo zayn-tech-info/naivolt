@@ -1386,6 +1386,7 @@ mod tests {
             admin_refund_cap_ngn: rust_decimal::Decimal::from(100_000),
             totp_lockouts: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             web_app_url: "http://localhost".into(),
+            legacy: None,
         };
         let (product_slug, country_code, price): (String, String, Decimal) = sqlx::query_as(
             "SELECT p.slug, c.code, pr.price_ngn FROM number_prices pr
@@ -1603,6 +1604,7 @@ mod tests {
             admin_refund_cap_ngn: rust_decimal::Decimal::from(100_000),
             totp_lockouts: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             web_app_url: "http://localhost".into(),
+            legacy: None,
         }
     }
 

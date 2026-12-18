@@ -98,6 +98,7 @@ mod tests {
             numbers_min_price_fraction: Decimal::new(6, 1),
             totp_lockouts: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             web_app_url: "http://localhost".into(),
+            legacy: None,
         }
     }
 
@@ -898,6 +899,32 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(audits, 1);
+
+        let read = get_sell_settings(
+            State(state.clone()),
+            bearer_for(&state, "sell@example.test", true).await,
+        )
+        .await
+        .unwrap()
+        .0;
+        assert!(read.fivesim_enabled);
+        assert!(read.smspool_enabled);
+        assert_eq!(read.providers, updated.providers);
+        let audits_after_read: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log WHERE action = 'sell_settings'",
+        )
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        assert_eq!(audits_after_read, 1);
+
+        let stranger = get_sell_settings(
+            State(state.clone()),
+            bearer_for(&state, "stranger@example.test", true).await,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_code(stranger).await, "NOT_FOUND");
         database.cleanup().await;
     }
 

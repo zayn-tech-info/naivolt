@@ -27,7 +27,7 @@ use uuid::Uuid;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/overview", get(overview))
-        .route("/admin/sell-settings", put(put_sell_settings))
+        .route("/admin/sell-settings", get(get_sell_settings).put(put_sell_settings))
         .route("/admin/activity", get(activity))
         .route("/admin/orders", get(list_orders))
         .route("/admin/orders/:id", get(order_detail))
@@ -47,7 +47,7 @@ pub fn routes() -> Router<AppState> {
 /// Google or by an emailed code. No bearer, or an expired one, is a 401 so the
 /// browser refreshes and retries; a valid user who is not an admin gets the same
 /// 404 as a route that does not exist.
-async fn authorise(state: &AppState, headers: &HeaderMap) -> ApiResult<String> {
+pub(crate) async fn authorise(state: &AppState, headers: &HeaderMap) -> ApiResult<String> {
     let token = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -292,6 +292,22 @@ struct SellSettingsResponse {
     fivesim_enabled: bool,
     smspool_enabled: bool,
     providers: std::collections::BTreeMap<String, bool>,
+}
+
+/// What every supplier is set to, so the dashboard can show the switches
+/// before anyone changes them. Reading needs only an admin sign-in; changing
+/// them still needs an operator session.
+async fn get_sell_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<SellSettingsResponse>> {
+    authorise(&state, &headers).await?;
+    let settings = crate::number_sell::load(&state.db).await?;
+    Ok(Json(SellSettingsResponse {
+        fivesim_enabled: settings.fivesim_enabled(),
+        smspool_enabled: settings.smspool_enabled(),
+        providers: settings.all().clone(),
+    }))
 }
 
 async fn put_sell_settings(

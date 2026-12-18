@@ -40,6 +40,9 @@ pub enum JournalKind {
     NumberRefund,
     /// Manual correction by an admin. Always references the journal it corrects.
     Adjustment,
+    /// Naira carried over from the legacy Supabase app (spec 0006): the opening
+    /// balance at the move, or a late credit that landed there after it.
+    LegacyMigration,
 }
 
 impl JournalKind {
@@ -67,6 +70,7 @@ impl JournalKind {
             JournalKind::NumberSettle => "number_settle",
             JournalKind::NumberRefund => "number_refund",
             JournalKind::Adjustment => "adjustment",
+            JournalKind::LegacyMigration => "legacy_migration",
         }
     }
 }

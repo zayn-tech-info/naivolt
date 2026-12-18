@@ -38,8 +38,11 @@ pub fn routes() -> Router<AppState> {
 #[serde(rename_all = "camelCase")]
 pub struct ActivityItem {
     pub id: Uuid,
-    /// `deposit | payout`. Gift cards join this list when that table lands.
+    /// `deposit | payout | legacy`. Gift cards join this list when that table lands.
     pub kind: &'static str,
+    /// `in | out`: which way money moved for the user. Legacy items need it
+    /// because one kind covers both directions.
+    pub direction: &'static str,
     pub asset: String,
     /// Unsigned. Direction is carried by `kind`.
     pub amount: String,
@@ -79,6 +82,7 @@ async fn list_activity(
         items.push(ActivityItem {
             id,
             kind: "deposit",
+            direction: "in",
             asset: asset.clone(),
             amount: amount.normalize().to_string(),
             // Valued at today's rate, not the rate when it landed. Honest for a
@@ -109,6 +113,7 @@ async fn list_activity(
         items.push(ActivityItem {
             id,
             kind: "payout",
+            direction: "out",
             asset: "NGN".into(),
             amount: amount.normalize().to_string(),
             ngn_value: Some(amount.normalize().to_string()),
@@ -119,6 +124,32 @@ async fn list_activity(
                 crate::bank_routes::bank_name(&bank_code),
                 last4(&account_number)
             )),
+        });
+    }
+
+    // Spec 0006: history carried over from the legacy app. Read only; none of
+    // it is in the ledger (only the moved balance is).
+    let legacy: Vec<(Uuid, String, String, Decimal, String, String, Option<String>, DateTime<Utc>)> =
+        sqlx::query_as(
+            "SELECT legacy_id, direction, currency, amount, status, type, title, created_at
+               FROM legacy_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200",
+        )
+        .bind(user.id)
+        .fetch_all(&state.db)
+        .await?;
+
+    for (id, direction, currency, amount, status, kind, title, created_at) in legacy {
+        let ngn = currency.eq_ignore_ascii_case("NGN");
+        items.push(ActivityItem {
+            id,
+            kind: "legacy",
+            direction: if direction == "in" { "in" } else { "out" },
+            asset: currency.to_ascii_uppercase(),
+            amount: amount.normalize().to_string(),
+            ngn_value: ngn.then(|| amount.round_dp(2).normalize().to_string()),
+            status,
+            created_at: created_at.to_rfc3339(),
+            detail: Some(title.unwrap_or_else(|| legacy_label(&kind).to_owned())),
         });
     }
 
@@ -188,6 +219,11 @@ async fn activity_detail(
     if let Some(detail) = payout_detail(&state, user.id, id).await? {
         return Ok(Json(detail));
     }
+    // Ids are UUIDs across all three tables, so there is no clash to resolve by
+    // order; legacy is simply checked last.
+    if let Some(detail) = legacy_detail(&state, user.id, id).await? {
+        return Ok(Json(detail));
+    }
     Err(ApiError::NotFound)
 }
 
@@ -243,6 +279,7 @@ async fn deposit_detail(
         item: ActivityItem {
             id,
             kind: "deposit",
+            direction: "in",
             asset: asset.clone(),
             amount: amount.normalize().to_string(),
             ngn_value: state
@@ -361,6 +398,7 @@ async fn payout_detail(
         item: ActivityItem {
             id,
             kind: "payout",
+            direction: "out",
             asset: "NGN".into(),
             amount: amount.normalize().to_string(),
             ngn_value: Some(amount.normalize().to_string()),
@@ -457,4 +495,69 @@ mod tests {
         assert_eq!(min_confirmations_for("base"), 10);
         assert_eq!(min_confirmations_for("bitcoin"), 2);
     }
+}
+
+/// Fallback label for a legacy row with no title.
+fn legacy_label(kind: &str) -> &'static str {
+    match kind {
+        "deposit" => "Deposit",
+        "refund" => "Refund",
+        "gift_card" => "Gift card",
+        "crypto_swap" => "Crypto sale",
+        "withdrawal" => "Withdrawal",
+        "virtual_number" => "Virtual number",
+        "boost" => "Boost",
+        _ => "Transaction",
+    }
+}
+
+async fn legacy_detail(
+    state: &AppState,
+    user_id: Uuid,
+    id: Uuid,
+) -> ApiResult<Option<ActivityDetail>> {
+    let row: Option<(String, String, Decimal, String, String, Option<String>, Option<String>, Option<String>, DateTime<Utc>)> =
+        sqlx::query_as(
+            "SELECT direction, currency, amount, status, type, title, sub_title, reference, created_at
+               FROM legacy_transactions WHERE legacy_id = $1 AND user_id = $2",
+        )
+        .bind(id)
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?;
+    let Some((direction, currency, amount, status, kind, title, sub_title, reference, created_at)) = row
+    else {
+        return Ok(None);
+    };
+    let ngn = currency.eq_ignore_ascii_case("NGN");
+    let label = title.unwrap_or_else(|| legacy_label(&kind).to_owned());
+    Ok(Some(ActivityDetail {
+        item: ActivityItem {
+            id,
+            kind: "legacy",
+            direction: if direction == "in" { "in" } else { "out" },
+            asset: currency.to_ascii_uppercase(),
+            amount: amount.normalize().to_string(),
+            ngn_value: ngn.then(|| amount.round_dp(2).normalize().to_string()),
+            status: status.clone(),
+            created_at: created_at.to_rfc3339(),
+            detail: Some(sub_title.map(|s| format!("{label} · {s}")).unwrap_or(label)),
+        },
+        reference,
+        timeline: vec![TimelineStep {
+            label: "Recorded on the old Naivolt app".into(),
+            at: Some(created_at.to_rfc3339()),
+            state: if status == "failed" { "failed" } else { "done" },
+        }],
+        tx_hash: None,
+        explorer_url: None,
+        network: None,
+        confirmations: None,
+        min_confirmations: None,
+        bank_name: None,
+        account_number: None,
+        account_name: None,
+        fee: None,
+        failure_reason: None,
+    }))
 }

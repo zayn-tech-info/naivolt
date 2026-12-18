@@ -455,6 +455,7 @@ mod tests {
             numbers_min_price_fraction: rust_decimal::Decimal::new(6, 1),
             totp_lockouts: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             web_app_url: "http://localhost".into(),
+            legacy: None,
         }
     }
 

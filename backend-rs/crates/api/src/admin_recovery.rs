@@ -108,7 +108,7 @@ fn bad_totp() -> ApiError {
     ApiError::BadRequest("that code isn't right".into())
 }
 
-async fn require_operator(state: &AppState, headers: &HeaderMap) -> ApiResult<Uuid> {
+pub(crate) async fn require_operator(state: &AppState, headers: &HeaderMap) -> ApiResult<Uuid> {
     // The authenticator token is not an identity. It only proves that *this*
     // signed-in admin passed TOTP. A leftover header from another account is
     // not enough, and neither is a Google session without the matching token.

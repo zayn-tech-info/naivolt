@@ -158,6 +158,9 @@ pub struct SessionResponse {
     pub refresh_token: String,
     pub is_new_account: bool,
     pub user: UserResponse,
+    /// Spec 0006: whether signing in moved this person's balance over from the
+    /// legacy app. Null for anyone who never had a legacy account.
+    pub migration: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -227,6 +230,9 @@ async fn verify_otp(
     // From here the code is proven. Everything below is one atomic unit: a user
     // created without wallets, or with wallets but no session, is a broken account.
     let claim = IdentityClaim::from_verified_otp(&identifier);
+    if let Some(email) = claim.verified_email.as_deref() {
+        prove_email(&mut tx, email).await?;
+    }
     let matches = lookup_matches(&mut tx, &claim).await?;
 
     let (user_id, is_new_account) = match resolve(&claim, &matches) {
@@ -258,12 +264,17 @@ async fn verify_otp(
 
     tx.commit().await?;
 
+    // After the commit, never inside it: the move talks to another database and
+    // must not hold sign-in's transaction open. It cannot fail the sign-in.
+    let migration = crate::legacy::migrate::on_sign_in(&state, user_id).await.as_response();
+
     Ok(with_refresh_cookie(
         SessionResponse {
             token: session.0.clone(),
             refresh_token: session.1.clone(),
             is_new_account,
             user,
+            migration,
         },
         &session.1,
         cookie_secure(&state.web_app_url),
@@ -341,6 +352,18 @@ async fn google_sign_in(
             })
             .unwrap_or(false);
 
+        // People moving over from the legacy app are customers already; the
+        // early-access list was never meant for them.
+        let permitted = permitted || match claim.verified_email.as_deref() {
+            Some(email) => sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM legacy_accounts WHERE email = $1)",
+            )
+            .bind(email.trim().to_ascii_lowercase())
+            .fetch_one(&state.db)
+            .await?,
+            None => false,
+        };
+
         if !permitted {
             // Says why, unlike the token failures above. This is not a probe
             // surface — the account is real and the answer is "not yet" — and a
@@ -354,6 +377,14 @@ async fn google_sign_in(
 
     let now = Utc::now();
     let mut tx = state.db.begin().await?;
+
+    // A synced legacy account whose address Supabase never confirmed holds an
+    // unverified email identity, which linking ignores. Google has just proven
+    // the address, so it now counts as verified; otherwise this sign-in would try
+    // to create a second account on the same email.
+    if let Some(email) = claim.verified_email.as_deref() {
+        prove_email(&mut tx, &email.trim().to_ascii_lowercase()).await?;
+    }
 
     let matches = lookup_matches(&mut tx, &claim).await?;
 
@@ -388,12 +419,17 @@ async fn google_sign_in(
 
     tx.commit().await?;
 
+    // After the commit, never inside it: the move talks to another database and
+    // must not hold sign-in's transaction open. It cannot fail the sign-in.
+    let migration = crate::legacy::migrate::on_sign_in(&state, user_id).await.as_response();
+
     Ok(with_refresh_cookie(
         SessionResponse {
             token: session.0.clone(),
             refresh_token: session.1.clone(),
             is_new_account,
             user,
+            migration,
         },
         &session.1,
         cookie_secure(&state.web_app_url),
@@ -699,6 +735,20 @@ async fn lookup_matches(
     })
 }
 
+/// Marks an email identity verified once control of the address is proven (a
+/// consumed email code, or Google's verified email claim). Only ever touches a
+/// row that is unverified, so it cannot re-point an account.
+async fn prove_email(tx: &mut Transaction<'_, Postgres>, email: &str) -> ApiResult<()> {
+    sqlx::query(
+        "UPDATE identities SET verified_at = now()
+          WHERE provider = 'email' AND subject = $1 AND verified_at IS NULL",
+    )
+    .bind(email)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn attach_identity(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
@@ -727,15 +777,65 @@ async fn create_user(
     claim: &IdentityClaim,
     label: &str,
 ) -> ApiResult<Uuid> {
+    create_account(
+        tx,
+        &state.addresses,
+        claim.verified_phone.as_deref(),
+        claim.verified_email.as_deref(),
+        NewIdentity {
+            provider: claim.provider.as_str(),
+            subject: &claim.subject,
+            email: claim.verified_email.as_deref(),
+            phone: claim.verified_phone.as_deref(),
+            verified_at: Some(Utc::now()),
+        },
+        label,
+    )
+    .await
+}
+
+/// The first identity of an account being created.
+pub(crate) struct NewIdentity<'a> {
+    pub provider: &'a str,
+    pub subject: &'a str,
+    pub email: Option<&'a str>,
+    pub phone: Option<&'a str>,
+    /// None for an address nobody has proven yet (a legacy account whose email
+    /// Supabase never confirmed). Such a row never matches by email alone.
+    pub verified_at: Option<chrono::DateTime<Utc>>,
+}
+
+/// Creates a user, its first identity, and its wallets, in the caller's
+/// transaction. Shared by sign-up and the legacy sync (spec 0006), so a synced
+/// account is indistinguishable from one created by signing up.
+pub(crate) async fn create_account(
+    tx: &mut Transaction<'_, Postgres>,
+    addresses: &crate::signer::AnyAddressProvider,
+    phone: Option<&str>,
+    email: Option<&str>,
+    identity: NewIdentity<'_>,
+    label: &str,
+) -> ApiResult<Uuid> {
     let user_id: Uuid = sqlx::query_scalar(
         "INSERT INTO users (phone, email) VALUES ($1, $2) RETURNING id",
     )
-    .bind(&claim.verified_phone)
-    .bind(&claim.verified_email)
+    .bind(phone)
+    .bind(email)
     .fetch_one(&mut **tx)
     .await?;
 
-    attach_identity(tx, user_id, claim).await?;
+    sqlx::query(
+        "INSERT INTO identities (user_id, provider, subject, email, phone, verified_at)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(user_id)
+    .bind(identity.provider)
+    .bind(identity.subject)
+    .bind(identity.email)
+    .bind(identity.phone)
+    .bind(identity.verified_at)
+    .execute(&mut **tx)
+    .await?;
 
     let address_index: i64 = sqlx::query_scalar("SELECT address_index FROM users WHERE id = $1")
         .bind(user_id)
@@ -747,11 +847,7 @@ async fn create_user(
 
     // Wallets are provisioned inside the same transaction as the user. A user
     // that exists without addresses would be told to deposit to nothing.
-    let derived = state
-        .addresses
-        .derive_all(index)
-        .await
-        .map_err(ApiError::Internal)?;
+    let derived = addresses.derive_all(index).await.map_err(ApiError::Internal)?;
 
     for address in derived {
         sqlx::query(

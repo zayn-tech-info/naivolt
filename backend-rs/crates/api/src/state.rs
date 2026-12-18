@@ -46,4 +46,7 @@ pub struct AppState {
     /// Where the dashboard lives, without a trailing slash. Paystack returns the
     /// payer to a URL under it.
     pub web_app_url: String,
+    /// The legacy Supabase app being drained (spec 0006). None where there is
+    /// none to drain.
+    pub legacy: Option<Arc<crate::legacy::Legacy>>,
 }

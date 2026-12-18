@@ -1,0 +1,33 @@
+[Unit]
+Description=Naivolt API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=naivolt
+Group=naivolt
+WorkingDirectory=/opt/naivolt
+EnvironmentFile=/opt/naivolt/api.env
+ExecStart=/opt/naivolt/bin/api
+Restart=on-failure
+RestartSec=5
+
+# Shares the box with the live Supabase stack: cap it so it can never starve it.
+CPUWeight=50
+MemoryMax=768M
+
+# Hardening. The API needs the network and nothing else from the host.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

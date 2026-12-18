@@ -1372,6 +1372,7 @@ mod tests {
             admin_refund_cap_ngn: rust_decimal::Decimal::from(100_000),
             totp_lockouts: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             web_app_url: "http://localhost".into(),
+            legacy: None,
         };
         let offers = OfferSync {
             write_stub: false,

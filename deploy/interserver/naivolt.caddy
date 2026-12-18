@@ -1,0 +1,27 @@
+# Imported from /etc/caddy/Caddyfile. The Supabase site (api-db.naivolt.com)
+# stays in the main Caddyfile, untouched.
+
+(naivolt_headers) {
+	encode gzip zstd
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+api.naivolt.com {
+	import naivolt_headers
+	request_body {
+		max_size 10MB
+	}
+	# The API trusts X-Forwarded-For only from loopback (TRUSTED_PROXY_LOOPBACK).
+	reverse_proxy 127.0.0.1:5057
+}
+
+admin.naivolt.com {
+	import naivolt_headers
+	header X-Frame-Options "DENY"
+	reverse_proxy 127.0.0.1:3000
+}
