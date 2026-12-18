@@ -27,7 +27,8 @@ interface ToastPayload {
 }
 
 interface ToastContextValue {
-  show: (message: string, tone?: ToastTone) => void;
+  /** `durationMs` is for a sentence that needs reading time; acknowledgements keep the default. */
+  show: (message: string, tone?: ToastTone, durationMs?: number) => void;
 }
 
 const ToastContext = createContext<ToastContextValue>({ show: () => {} });
@@ -43,7 +44,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
 
-  const show = useCallback((message: string, tone: ToastTone = 'neutral') => {
+  const show = useCallback((message: string, tone: ToastTone = 'neutral', durationMs = DURATION) => {
     if (timer.current) clearTimeout(timer.current);
     seq.current += 1;
     setToast({ message, tone, id: seq.current });
@@ -54,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
     }
 
-    timer.current = setTimeout(() => setToast(null), DURATION);
+    timer.current = setTimeout(() => setToast(null), durationMs);
   }, []);
 
   const value = useMemo(() => ({ show }), [show]);

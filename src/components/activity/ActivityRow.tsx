@@ -25,14 +25,16 @@ const KIND_LABEL: Record<ActivityItem['kind'], string> = {
   giftcard: 'Gift card',
   payout: 'Sent to bank',
   reversal: 'Reversed',
+  legacy: 'Old app',
 };
 
 /**
  * Direction from the user's perspective. A gift card sale credits naira, so it
  * reads as money in even though the user handed something over.
  */
-function isInbound(kind: ActivityItem['kind']): boolean {
-  return kind === 'deposit' || kind === 'giftcard';
+function isInbound(item: ActivityItem): boolean {
+  if (item.direction) return item.direction === 'in';
+  return item.kind === 'deposit' || item.kind === 'giftcard';
 }
 
 function relativeTime(iso: string): string {
@@ -57,7 +59,7 @@ export function ActivityRow({
   last?: boolean;
 }) {
   const { c, space } = useTheme();
-  const inbound = isInbound(item.kind);
+  const inbound = isInbound(item);
   const isNaira = item.asset === 'NGN';
 
   return (

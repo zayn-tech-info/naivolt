@@ -219,7 +219,8 @@ export interface Payout {
 
 // ── Unified activity ────────────────────────────────────────────────
 
-export type ActivityKind = 'deposit' | 'sell' | 'giftcard' | 'payout' | 'reversal';
+/** `legacy`: history carried over from the old Naivolt website (read only). */
+export type ActivityKind = 'deposit' | 'sell' | 'giftcard' | 'payout' | 'reversal' | 'legacy';
 
 /**
  * One row in the user's history. The backend derives these from ledger
@@ -242,6 +243,8 @@ export interface ActivityItem {
   createdAt: string;
   /** Kind-specific detail for the row's subtitle. */
   detail?: string;
+  /** Which way money moved for the user. Always sent; `legacy` depends on it. */
+  direction?: 'in' | 'out';
 }
 
 // ── Gift cards ──────────────────────────────────────────────────────

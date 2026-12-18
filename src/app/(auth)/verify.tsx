@@ -26,16 +26,17 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/design';
-import { Button, Text } from '@/components/ui';
+import { Button, Text, useToast } from '@/components/ui';
 import { LightAuthScreen } from '@/components/auth/LightAuthScreen';
 import { useAuthStore } from '@/store/authStore';
 import {
   REFRESH_KEY,
+  getToken,
   saveUser,
   setToken as persistToken,
   TOKEN_KEY,
 } from '@/services/tokenStorage';
-import { AuthError, maskIdentifier, requestOtp, verifyOtp } from '@/services/authV2';
+import { AuthError, maskIdentifier, requestOtp, verifyOtp, type LegacyMigration } from '@/services/authV2';
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -53,6 +54,27 @@ function VerifyScreenContent() {
   const { c, space, radius } = useTheme();
   const reduceMotion = useReducedMotion();
   const { setUser, setToken } = useAuthStore();
+  const { show } = useToast();
+
+  // Spec 0006: tell someone moving from the old Naivolt site where their money
+  // is. "Moved" is said once per person on this device; the server reports it
+  // on every sign in after the move.
+  const announceMigration = useCallback(
+    async (userId: string, migration: LegacyMigration | null) => {
+      if (!migration) return;
+      if (migration === 'migrated') {
+        const key = `naivolt_moved_seen_${userId}`;
+        if (await getToken(key)) return;
+        await persistToken(key, '1');
+        show('Welcome to the new Naivolt. Your balance from the old site is here.', 'positive', 6000);
+      } else if (migration === 'deferred') {
+        show('Your old balance moves here once your last withdrawal on the old site finishes.', 'warning', 7000);
+      } else {
+        show('Your old balance is on its way. It will appear here in a few minutes.', 'neutral', 6000);
+      }
+    },
+    [show],
+  );
   const params = useLocalSearchParams<{
     identifier: string;
     kind?: 'phone' | 'email';
@@ -97,11 +119,12 @@ function VerifyScreenContent() {
         setUser(session.user);
         await saveUser(session.user);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        if (session.isNewAccount) {
+        if (session.needsPin) {
           router.replace({ pathname: '/set-pin', params: { signup: '1' } });
         } else {
           router.replace('/(tabs)/(main)');
         }
+        await announceMigration(session.user._id ?? session.user.email, session.migration);
       } catch (err) {
         if (err instanceof AuthError && err.offline && __DEV__ && isMock) {
           // No v2 API yet. The seeded dev code walks the flow onward.
@@ -127,7 +150,7 @@ function VerifyScreenContent() {
         setBusy(false);
       }
     },
-    [identifier, router, setToken, setUser, shake, isMock, reduceMotion],
+    [identifier, router, setToken, setUser, shake, isMock, reduceMotion, announceMigration],
   );
 
   const onChange = useCallback(

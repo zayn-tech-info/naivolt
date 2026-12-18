@@ -91,8 +91,10 @@ export default function ActivityScreen() {
 
   const filtered = useMemo(() => {
     if (filter === 'all') return items;
-    if (filter === 'in') return items.filter((i) => i.kind === 'deposit' || i.kind === 'giftcard');
-    return items.filter((i) => i.kind === 'payout' || i.kind === 'sell');
+    const inbound = (i: (typeof items)[number]) =>
+      i.direction ? i.direction === 'in' : i.kind === 'deposit' || i.kind === 'giftcard';
+    if (filter === 'in') return items.filter(inbound);
+    return items.filter((i) => !inbound(i));
   }, [items, filter]);
 
   const groups = useMemo(() => groupByDay(filtered), [filtered]);

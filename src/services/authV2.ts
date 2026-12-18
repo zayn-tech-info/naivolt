@@ -22,14 +22,29 @@ export interface AuthSession {
   token: string;
   refreshToken: string;
   user: User;
-  /** True when this call created the account, so we can show the PIN setup. */
+  /** True when this call created the account. */
   isNewAccount: boolean;
+  /**
+   * True when the account has no PIN yet. Not the same as new: someone moving
+   * from the old Naivolt site already has an account (the sync made it) but has
+   * never set a PIN here.
+   */
+  needsPin: boolean;
+  /**
+   * Spec 0006, for people moving from the old Naivolt site. `migrated`: their
+   * balance is here. `deferred`: something is still in flight on the old site.
+   * `pending`: the move will finish in the background. Null for everyone else.
+   */
+  migration: LegacyMigration | null;
 }
+
+export type LegacyMigration = 'migrated' | 'deferred' | 'pending';
 
 interface RawSession {
   token: string;
   refreshToken: string;
   isNewAccount: boolean;
+  migration?: LegacyMigration | null;
   user: {
     id: string;
     displayName?: string | null;
@@ -37,6 +52,7 @@ interface RawSession {
     phone?: string | null;
     kycTier?: number;
     role?: string;
+    hasPin?: boolean;
   };
 }
 
@@ -45,6 +61,8 @@ function toSession(raw: RawSession): AuthSession {
     token: raw.token,
     refreshToken: raw.refreshToken,
     isNewAccount: raw.isNewAccount,
+    needsPin: raw.isNewAccount || raw.user.hasPin === false,
+    migration: raw.migration ?? null,
     user: {
       _id: raw.user.id,
       name: raw.user.displayName ?? '',

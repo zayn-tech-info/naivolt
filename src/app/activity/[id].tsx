@@ -44,6 +44,7 @@ const KIND_TITLE: Record<string, string> = {
   giftcard: 'Gift card',
   payout: 'Sent to bank',
   reversal: 'Reversed',
+  legacy: 'From the old Naivolt app',
 };
 
 function formatWhen(iso: string): string {
